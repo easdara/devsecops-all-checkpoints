@@ -1,0 +1,80 @@
+### Service Desk API — примеры запросов для curl / IntelliJ HTTP Client / Postman
+### Базовый URL — API Gateway
+@baseUrl = http://localhost:8080
+
+### 1. Health шлюза
+GET {{baseUrl}}/health
+
+### 2. Создать пользователя
+POST {{baseUrl}}/api/users
+Content-Type: application/json
+
+{
+  "username": "ivanov",
+  "fullName": "Иван Иванов",
+  "email": "ivanov@example.com",
+  "role": "EMPLOYEE"
+}
+
+### 3. Список пользователей
+GET {{baseUrl}}/api/users
+
+### 4. Создать заявку (createdBy = id пользователя из шага 2)
+POST {{baseUrl}}/api/tickets
+Content-Type: application/json
+
+{
+  "title": "Не работает принтер",
+  "description": "Принтер в 305 кабинете не печатает документы",
+  "priority": "HIGH",
+  "createdBy": 1
+}
+
+### 5. Список заявок
+GET {{baseUrl}}/api/tickets
+
+### 6. Заявки только в статусе NEW
+GET {{baseUrl}}/api/tickets?status=NEW
+
+### 7. Заявка по id
+GET {{baseUrl}}/api/tickets/1
+
+### 8. Обновить заявку
+PUT {{baseUrl}}/api/tickets/1
+Content-Type: application/json
+
+{
+  "title": "Не работает принтер (уточнено)",
+  "description": "Принтер HP LaserJet в 305 кабинете не печатает",
+  "priority": "MEDIUM",
+  "createdBy": 1,
+  "assigneeId": 1
+}
+
+### 9. Сменить статус
+PATCH {{baseUrl}}/api/tickets/1/status
+Content-Type: application/json
+
+{
+  "status": "DONE"
+}
+
+### 10. Удалить заявку
+DELETE {{baseUrl}}/api/tickets/1
+
+### 11. Уведомления по заявке
+GET {{baseUrl}}/api/notifications?ticketId=1
+
+### 12. Все уведомления
+GET {{baseUrl}}/api/notifications
+
+### 13. Проверка ошибки валидации (ожидается 400)
+POST {{baseUrl}}/api/users
+Content-Type: application/json
+
+{
+  "username": "",
+  "fullName": "",
+  "email": "not-an-email",
+  "role": "EMPLOYEE"
+}

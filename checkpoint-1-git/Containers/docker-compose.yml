@@ -1,0 +1,46 @@
+name: containers-practice
+
+services:
+  # PostgreSQL — общая база для Java- и Python-приложения
+  db:
+    image: postgres:15
+    container_name: practice-db
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: mydb
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d mydb"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # Java-приложение: создаёт таблицу java_data и пишет в неё строку
+  java_app:
+    build: ./java_app
+    container_name: practice-java
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  # Python/Flask-приложение: читает данные Java из общей базы и отдаёт HTML
+  python_app:
+    build: ./python_app
+    container_name: practice-python
+    ports:
+      - "5000:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+      java_app:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  pg_data:

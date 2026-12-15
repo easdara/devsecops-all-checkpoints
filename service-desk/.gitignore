@@ -1,0 +1,24 @@
+# Сборочные артефакты
+target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# Окружение и секреты
+.env
+*.local
+
+# ОС
+.DS_Store
+Thumbs.db
+
+# Логи и временные файлы
+*.log
+!evidence/*.log
+nginx-site/

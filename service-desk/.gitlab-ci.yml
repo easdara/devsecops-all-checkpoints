@@ -1,0 +1,110 @@
+# Пайплайн для локального GitLab (контрольные точки 3–6).
+#
+# Стадии:
+#   test    — юнит-тесты всех трёх сервисов;
+#   package — сборка исполняемых JAR;
+#   docker  — сборка и публикация образов в registry GitLab;
+#   deploy  — выкладка на VM через SSH + docker compose.
+#
+# Переменные GitLab (Settings -> CI/CD -> Variables):
+#   SSH_PRIVATE_KEY  — приватный ключ для входа на VM (тип File или Masked);
+#   DEPLOY_HOST      — IP/домен VM (например, 192.168.10.42);
+#   DEPLOY_USER      — пользователь на VM (например, gitlab или ubuntu);
+#   DEPLOY_PATH      — каталог на VM (по умолчанию /opt/service-desk).
+# CI_REGISTRY_* GitLab задаёт автоматически.
+
+stages:
+  - test
+  - package
+  - docker
+  - deploy
+
+variables:
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+  MAVEN_CLI_OPTS: "-B --no-transfer-progress"
+  DOCKER_TLS_CERTDIR: "/certs"
+  SERVICES: "users-service tickets-service notifications-service"
+
+.maven-cache: &maven-cache
+  cache:
+    key: maven-$CI_COMMIT_REF_SLUG
+    paths:
+      - .m2/repository
+
+test:
+  stage: test
+  image: maven:3.9-eclipse-temurin-17
+  <<: *maven-cache
+  script:
+    - |
+      for service in $SERVICES; do
+        echo "==> Тесты $service"
+        (cd "$service" && mvn $MAVEN_CLI_OPTS clean test)
+      done
+  artifacts:
+    when: always
+    reports:
+      junit: "*/target/surefire-reports/TEST-*.xml"
+
+package:
+  stage: package
+  image: maven:3.9-eclipse-temurin-17
+  <<: *maven-cache
+  script:
+    - |
+      for service in $SERVICES; do
+        echo "==> Сборка $service"
+        (cd "$service" && mvn $MAVEN_CLI_OPTS -DskipTests package)
+      done
+  artifacts:
+    paths:
+      - "*/target/*.jar"
+    expire_in: 1 week
+
+docker:
+  stage: docker
+  image: docker:27-cli
+  services:
+    - docker:27-dind
+  needs: [package]
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - |
+      for service in $SERVICES; do
+        image="$CI_REGISTRY_IMAGE/$service"
+        docker build -t "$image:$CI_COMMIT_SHORT_SHA" -t "$image:latest" "$service"
+        docker push "$image:$CI_COMMIT_SHORT_SHA"
+        docker push "$image:latest"
+      done
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+deploy:
+  stage: deploy
+  image: alpine:3.20
+  needs: [docker]
+  before_script:
+    - apk add --no-cache openssh-client tar
+    - mkdir -p ~/.ssh && chmod 700 ~/.ssh
+    - printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+    - chmod 600 ~/.ssh/id_ed25519
+    - ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+  script:
+    - DEPLOY_PATH="${DEPLOY_PATH:-/opt/service-desk}"
+    - tar czf service-desk.tgz docker-compose.yml gateway */Dockerfile */pom.xml */src
+    - ssh "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p '$DEPLOY_PATH'"
+    - scp service-desk.tgz "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
+    - |
+      ssh "$DEPLOY_USER@$DEPLOY_HOST" "
+        set -e
+        cd '$DEPLOY_PATH'
+        tar xzf service-desk.tgz
+        docker compose up -d --build
+        docker compose ps
+      "
+  environment:
+    name: production
+    url: "http://$DEPLOY_HOST:8080"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
