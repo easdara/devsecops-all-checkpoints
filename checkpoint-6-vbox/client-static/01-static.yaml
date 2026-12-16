@@ -1,0 +1,13 @@
+network:
+  version: 2
+  ethernets:
+    enp0s3:          # Internal Network: net-static
+      dhcp4: no
+      addresses:
+        - 10.0.20.10/24
+      routes:
+        - to: default
+          via: 10.0.20.1
+      nameservers:
+        addresses:
+          - 10.0.20.1

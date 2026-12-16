@@ -1,0 +1,11 @@
+network:
+  version: 2
+  ethernets:
+    enp0s3:          # Internal Network: net-dhcp
+      dhcp4: no
+      addresses:
+        - 10.0.10.1/24
+    enp0s8:          # Internal Network: net-static
+      dhcp4: no
+      addresses:
+        - 10.0.20.1/24

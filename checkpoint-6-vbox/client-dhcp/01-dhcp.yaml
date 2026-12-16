@@ -1,0 +1,5 @@
+network:
+  version: 2
+  ethernets:
+    enp0s3:          # Internal Network: net-dhcp
+      dhcp4: yes
